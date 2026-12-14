@@ -1,6 +1,32 @@
-import { Command } from "commander";
+import { parseArgs } from "node:util";
 import { inspectJWT, decodeJWT } from "./index.js";
 import fs from "fs";
+import path from "path";
+
+function pkgVersion(): string {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(path.dirname(fs.realpathSync(process.argv[1])), "..", "package.json"), "utf-8")).version;
+  } catch {
+    return "0.0.0";
+  }
+}
+
+const HELP = `Usage: jwt-term [options] [token]
+
+High-fidelity inline terminal JWT inspector, decoder, signature verifier, and expiry countdown timer.
+
+Arguments:
+  token                  JWT token string or file path
+
+Options:
+  -v, --version          Output current version
+  -h, --help             display help for command
+  -s, --secret <secret>  Secret key for HMAC (HS256, HS384, HS512) verification
+  -k, --key <path-or-pem>
+                         Public key path or PEM string for RSA/ECDSA verification
+  -c, --claim <claim>    Extract only a specific claim value (e.g. sub, email, roles)
+  -j, --json             Output parsed token as JSON
+  -w, --watch            Live watch & countdown mode`;
 
 async function readStdin(): Promise<string> {
   return new Promise((resolve) => {
@@ -40,72 +66,89 @@ async function runWatchMode(rawToken: string, options: any) {
 }
 
 async function main() {
-  const program = new Command();
+  let parsed: ReturnType<typeof parseArgs>;
+  try {
+    parsed = parseArgs({
+      args: process.argv.slice(2),
+      allowPositionals: true,
+      options: {
+        version: { type: "boolean", short: "v" },
+        help: { type: "boolean", short: "h" },
+        secret: { type: "string", short: "s" },
+        key: { type: "string", short: "k" },
+        claim: { type: "string", short: "c" },
+        json: { type: "boolean", short: "j" },
+        watch: { type: "boolean", short: "w" },
+      },
+    });
+  } catch (err: any) {
+    console.error(`error: ${err.message}`);
+    console.error(`\n${HELP}`);
+    process.exit(1);
+  }
+  const values: any = parsed!.values;
+  const positionals = parsed!.positionals;
 
-  program
-    .name("jwt-term")
-    .description(
-      "High-fidelity inline terminal JWT inspector, decoder, signature verifier, and expiry countdown timer."
-    )
-    .version("1.0.0", "-v, --version", "Output current version")
-    .argument("[token]", "JWT token string or file path")
-    .option("-s, --secret <secret>", "Secret key for HMAC (HS256, HS384, HS512) verification")
-    .option("-k, --key <path-or-pem>", "Public key path or PEM string for RSA/ECDSA verification")
-    .option("-c, --claim <claim>", "Extract only a specific claim value (e.g. sub, email, roles)")
-    .option("-j, --json", "Output parsed token as JSON")
-    .option("-w, --watch", "Live watch & countdown mode")
-    .action(async (tokenArg, options) => {
-      try {
-        let rawToken = "";
+  if (values.version) {
+    console.log(pkgVersion());
+    return;
+  }
+  if (values.help) {
+    console.log(HELP);
+    return;
+  }
 
-        if (tokenArg) {
-          if (fs.existsSync(tokenArg)) {
-            rawToken = fs.readFileSync(tokenArg, "utf-8").trim();
-          } else {
-            rawToken = tokenArg.trim();
-          }
-        } else {
-          rawToken = await readStdin();
-        }
+  const tokenArg = positionals[0] as string | undefined;
+  const options = { secret: values.secret, key: values.key, claim: values.claim, json: values.json, watch: values.watch };
 
-        if (!rawToken) {
-          program.help();
-          process.exit(1);
-        }
+  try {
+    let rawToken = "";
 
-        // Clean quotes or Bearer prefix
-        rawToken = rawToken.replace(/^["']|["']$/g, "").replace(/^Bearer\s+/i, "");
-
-        let publicKey = options.key;
-        if (publicKey && fs.existsSync(publicKey)) {
-          publicKey = fs.readFileSync(publicKey, "utf-8");
-        }
-
-        if (options.watch) {
-          await runWatchMode(rawToken, {
-            secret: options.secret,
-            publicKey,
-            claim: options.claim,
-            json: options.json,
-          });
-          return;
-        }
-
-        const output = inspectJWT(rawToken, {
-          secret: options.secret,
-          publicKey,
-          claim: options.claim,
-          json: options.json,
-        });
-
-        console.log(output);
-      } catch (err: any) {
-        console.error(`\x1b[31mError: ${err.message || err}\x1b[0m`);
-        process.exit(1);
+    if (tokenArg) {
+      if (fs.existsSync(tokenArg)) {
+        rawToken = fs.readFileSync(tokenArg, "utf-8").trim();
+      } else {
+        rawToken = tokenArg.trim();
       }
+    } else {
+      rawToken = await readStdin();
+    }
+
+    if (!rawToken) {
+      console.log(HELP);
+      process.exit(1);
+    }
+
+    // Clean quotes or Bearer prefix
+    rawToken = rawToken.replace(/^["']|["']$/g, "").replace(/^Bearer\s+/i, "");
+
+    let publicKey = options.key;
+    if (publicKey && fs.existsSync(publicKey)) {
+      publicKey = fs.readFileSync(publicKey, "utf-8");
+    }
+
+    if (options.watch) {
+      await runWatchMode(rawToken, {
+        secret: options.secret,
+        publicKey,
+        claim: options.claim,
+        json: options.json,
+      });
+      return;
+    }
+
+    const output = inspectJWT(rawToken, {
+      secret: options.secret,
+      publicKey,
+      claim: options.claim,
+      json: options.json,
     });
 
-  await program.parseAsync(process.argv);
+    console.log(output);
+  } catch (err: any) {
+    console.error(`\x1b[31mError: ${err.message || err}\x1b[0m`);
+    process.exit(1);
+  }
 }
 
 main().catch((err) => {
