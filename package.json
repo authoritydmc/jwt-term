@@ -1,6 +1,6 @@
 {
   "name": "jwt-term",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "High-fidelity inline terminal JWT inspector, decoder, signature verifier, and expiry countdown timer across macOS, Linux, Windows, PowerShell, Bash, and Zsh.",
   "keywords": [
     "jwt",
@@ -58,7 +58,7 @@
   },
   "devDependencies": {
     "@types/node": "^20.14.0",
-    "tsup": "^8.2.4",
+    "tsup": "^9.0.0",
     "tsx": "^4.19.0",
     "typescript": "^5.5.4"
   },

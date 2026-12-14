@@ -43,10 +43,11 @@ export function verifyJWT(rawToken: string, secretOrPublicKey: string): Verifica
       hmac.update(signingInput);
       const expectedSignature = base64UrlEncode(hmac.digest());
 
-      const valid = crypto.timingSafeEqual(
-        Buffer.from(decoded.rawSignature),
-        Buffer.from(expectedSignature)
-      );
+      const expectedBuf = Buffer.from(expectedSignature);
+      const actualBuf = Buffer.from(decoded.rawSignature);
+      const valid =
+        expectedBuf.length === actualBuf.length &&
+        crypto.timingSafeEqual(actualBuf, expectedBuf);
 
       return {
         valid,
